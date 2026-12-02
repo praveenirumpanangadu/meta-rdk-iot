@@ -33,6 +33,8 @@ buildconfig = "${build_root}/config/BUILDCONFIG.gn"
 # CHIP uses angle bracket includes.
 check_system_includes = true
 
+script_executable = "python3"
+
 default_args = {
   import("//args.gni")
 }

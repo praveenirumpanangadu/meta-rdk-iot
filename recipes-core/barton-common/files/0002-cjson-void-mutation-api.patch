@@ -1,0 +1,49 @@
+From: Build compatibility
+Subject: [PATCH] json: support cJSON void mutation APIs
+
+The Wrynose sysroot provides cJSON 1.7.12, where AddItemToObject and
+ReplaceItemInObject return void. Check insertions by looking up the inserted
+item, and use ReplaceItemViaPointer for its boolean result.
+
+Upstream-Status: Pending
+
+---
+ libs/json/c/src/jsonPointer.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/libs/json/c/src/jsonPointer.c b/libs/json/c/src/jsonPointer.c
+--- a/libs/json/c/src/jsonPointer.c
++++ b/libs/json/c/src/jsonPointer.c
+@@ -424,17 +424,29 @@ cJSON *jsonPointerCreateObject(cJSON *baseObject, const JSONPointer *pointer, cJ
+                 if (i < keyCount)
+                 {
+                     child = cJSON_CreateObject();
+-                    added = cJSON_AddItemToObject(parent, item, child);
++                    if (child == NULL)
++                    {
++                        added = false;
++                        break;
++                    }
++                    cJSON_AddItemToObject(parent, item, child);
++                    added = cJSON_GetObjectItem(parent, item) == child;
++                    if (added == false)
++                    {
++                        cJSON_Delete(child);
++                        break;
++                    }
+                 }
+                 else
+                 {
+-                    added = cJSON_AddItemToObject(parent, item, value);
++                    cJSON_AddItemToObject(parent, item, value);
++                    added = cJSON_GetObjectItem(parent, item) == value;
+                 }
+             }
+             else if (i == keyCount)
+             {
+                 // Member exists but is the last member. Replace the value.
+-                added = cJSON_ReplaceItemInObject(parent, item, value);
++                added = cJSON_ReplaceItemViaPointer(parent, child, value);
+             }
+ 
+             // else this member already exists, continue on
