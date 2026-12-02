@@ -19,9 +19,9 @@ The Matter SDK uses Pigweed for its build system and Python environment manageme
 
 **Why it's needed**:
 - Pigweed's virtualenv setup normally upgrades pip to the latest version
-- Yocto provides a specific pip version (22.0.3 in Kirkstone) via `python3-pip-native`
+- Yocto provides a distro-selected pip version via `python3-pip-native`
 - Upgrading pip can introduce dependency conflicts and breaks reproducibility
-- However, Python's `venv` module automatically installs pip 23.0.1 via `ensurepip` during venv creation (from `/usr/lib/python3.10/ensurepip/_bundled/pip-23.0.1-py3-none-any.whl`)
+- Python's `venv` module may seed a different pip version via `ensurepip`
 
 **What it does**:
 1. Detects Yocto environment via `YOCTO_BUILD` environment variable
@@ -31,8 +31,8 @@ The Matter SDK uses Pigweed for its build system and Python environment manageme
 
 **Technical details**:
 - Modifies: `third_party/pigweed/repo/pw_env_setup/py/pw_env_setup/virtualenv_setup/install.py`
-- The symlink operation happens after venv creation, so pip 23.0.1 is already present from ensurepip
-- The venv continues to use pip 23.0.1 for all operations, which is compatible with pip-tools 7.4.0
+- The symlink operation happens after venv creation and makes the main Pigweed venv use the native sysroot pip
+- The GN venv uses a separate local pip; see patch 0004
 
 **Files modified**:
 - `pw_env_setup/py/pw_env_setup/virtualenv_setup/install.py`
@@ -61,30 +61,6 @@ The Matter SDK uses Pigweed for its build system and Python environment manageme
 
 ---
 
-### 0003-pigweed-fix-gn-venv-creation-for-yocto.patch
-
-**Purpose**: Configure Pigweed's GN build virtualenv to use Yocto's native pip via symlink.
-
-**Why it's needed**:
-- Pigweed creates multiple venvs: main pigweed-venv and GN build venvs
-- GN venvs are created separately by `create_gn_venv.py`
-- Without this patch, GN venvs would have pip but not access to sysroot packages consistently
-
-**What it does**:
-1. Detects Yocto environment in `create_gn_venv.py`
-2. Creates GN venv without pip (`with_pip=False`)
-3. Symlinks pip from native sysroot to GN venv
-4. Prints diagnostic messages
-
-**Relationship to 0001**:
-- This is the GN venv equivalent of patch 0001
-- Ensures consistency across all venvs used during build
-
-**Files modified**:
-- `pw_build/py/pw_build/create_gn_venv.py`
-
----
-
 ### 0004-pigweed-enable-system-site-packages.patch
 
 **Purpose**: Enable `system_site_packages=True` for all Pigweed virtualenvs.
@@ -96,18 +72,20 @@ The Matter SDK uses Pigweed for its build system and Python environment manageme
 - Installing duplicates wastes time and can cause version conflicts
 
 **What it does**:
-- Changes `venv.create()` calls to include `system_site_packages=True`
+- Creates the GN venv with its own pip (`with_pip=True`) and enables system
+  site packages. Keeping pip local prevents the GN venv's pinned pip install
+  from modifying a pip package shared with another virtualenv.
 - Modifies default parameter values in virtualenv setup functions
 - Affects both main venv and GN venvs
 
 **Technical impact**:
 - Venv can now import from both:
-  - Its own site-packages: `/path/to/venv/lib/python3.10/site-packages`
-  - Native sysroot: `/path/to/recipe-sysroot-native/usr/lib/python3.10/site-packages`
+  - Its own site-packages: `/path/to/venv/lib/pythonX.Y/site-packages`
+  - Native sysroot: `/path/to/recipe-sysroot-native/usr/lib/pythonX.Y/site-packages`
 - Package resolution follows standard Python rules (venv first, then system)
 
 **Files modified**:
-- `pw_build/py/pw_build/create_gn_venv.py` (both `venv.create()` calls)
+- `pw_build/py/pw_build/create_gn_venv.py`
 - `pw_env_setup/py/pw_env_setup/env_setup.py` (_virtualenv_system_packages defaults)
 - `pw_env_setup/py/pw_env_setup/virtualenv_setup/install.py` (system_packages parameter default)
 
@@ -262,13 +240,12 @@ The patches must be applied in numerical order due to dependencies:
 
 1. **0001** - Establishes Yocto detection and pip handling strategy
 2. **0002** - Independent fix for Python version compatibility
-3. **0003** - Extends 0001's approach to GN venvs
-4. **0004** - Enables system site package access (critical for all following patches)
-5. **0005** - Adds missing dependency (relies on 0004 for visibility)
-6. **0006** - Performance optimization for pip operations
-7. **0007** - Independent shell compatibility fix
-8. **0008** - Independent shell compatibility fix
-9. **0009** - Setuptools upgrade (relies on 0001 for Yocto detection)
+3. **0004** - Enables system packages and keeps GN venv pip isolated
+4. **0005** - Adds missing dependency (relies on 0004 for visibility)
+5. **0006** - Performance optimization for pip operations
+6. **0007** - Independent shell compatibility fix
+7. **0008** - Independent shell compatibility fix
+8. **0009** - Setuptools upgrade (relies on 0001 for Yocto detection)
 
 ## Conditional Patches
 
@@ -290,41 +267,23 @@ SRC_URI:append = "${@' ${SETUPTOOLS_UPGRADE_PATCH}' if d.getVar('DISTRO_VERSION'
 
 During Matter build, Python packages come from the following locations:
 
-1. **Native sysroot** (`recipe-sysroot-native/usr/lib/python3.10/site-packages/`):
+1. **Native sysroot** (`recipe-sysroot-native/usr/lib/pythonX.Y/site-packages/`):
    - Packages installed by Yocto recipes: `python3-pip-native`, `python3-setuptools-native`, etc.
-   - Additional packages installed via pip during Matter build (due to Yocto's patched Python)
-   - pip 22.0.3, setuptools (version varies by distro), and all Matter/Pigweed requirements
+   - Additional packages installed via pip during Matter build
+   - On the Wrynose build, `python3-pip-native` provides pip 26.0.1
 
-2. **Venv directory structure** (`.environment/pigweed-venv/`):
+2. **Venv directory structure** (`.environment/pigweed-venv/` and `.environment/gn_out/python-venv/`):
    - Contains venv activation scripts and structure
-   - pip module: symlinked from native sysroot (patches 0001/0003)
-   - Most actual packages: redirected to native sysroot due to Yocto's Python patches
-   - Only packages explicitly installed with `--target` remain in venv site-packages
-
-**Important Note**: Yocto's patched Python changes pip's default installation behavior to redirect installations from venv site-packages to the native sysroot, even when running pip from within a venv. This means most packages installed during Matter build end up in the native sysroot regardless of venv activation.
-
-### Package Resolution Order
-
-Python searches for packages in the following order:
-
-1. **Native sysroot** (`recipe-sysroot-native/usr/lib/python3.10/site-packages/`)
-   - Contains packages from Yocto recipes and pip-installed packages
-   - Due to Yocto's Python patches, this is where most packages end up
-
-2. **Venv site-packages** (`.environment/pigweed-venv/lib/python3.10/site-packages/`)
-   - Primarily contains symlinks (e.g., pip from patch 0001)
-   - Packages explicitly installed with `--target` (e.g., setuptools from patch 0009)
-
-The key insight is that Yocto's patched Python changes the normal venv isolation behavior, causing most pip installations to go to the native sysroot even when executed from within a venv.
+   - The main Pigweed venv uses the pip handling in patch 0001
+   - The GN venv has its own pip and installs pinned pip 24.3.1 locally
+   - Patch 0004 exposes native sysroot packages to both environments
 
 ### pip Version Timeline
 
-1. **Bitbake do_configure starts**: Native sysroot has pip 22.0.3 from `python3-pip-native`
-2. **`python -m venv` runs**: ensurepip attempts to install pip into venv, but may be redirected to sysroot
-3. **Patch 0001 executes**: Creates explicit symlink from venv to native sysroot pip 22.0.3
-4. **All subsequent operations**: Use pip 22.0.3 from native sysroot (via symlink or Yocto's redirection)
-
-The combination of Yocto's Python patches and our explicit symlinking ensures consistent use of the native sysroot pip version.
+The GN venv is created with its own pip. Its base requirements pin pip 24.3.1
+and pip-tools 7.4.0. Do not symlink the GN venv's `pip` package to another
+venv: installing the pinned version through a shared symlink can leave pip's
+vendored modules from different versions mixed together.
 
 ## Troubleshooting Guide
 
@@ -381,7 +340,7 @@ All patches are **Yocto-specific** and unlikely to be accepted upstream:
 
 When updating Matter SDK version:
 
-1. Expect patches 0001, 0003, 0004, 0009 to need updates (core virtualenv changes)
+1. Expect patches 0001, 0004, 0009 to need updates (core virtualenv changes)
 2. Patch 0002 may be removable if Matter adds Python version markers upstream
 3. Patch 0005 may be removable if Matter adds watchdog to requirements
 4. Patches 0006, 0007, 0008 are likely stable (affect different subsystems)
