@@ -22,7 +22,7 @@ diff --git a/scripts/setup/requirements.all.txt b/scripts/setup/requirements.all
 --- a/scripts/setup/requirements.all.txt
 +++ b/scripts/setup/requirements.all.txt
 @@ -14,7 +14,7 @@
- 
+
  # device controller wheel package
  wheel; sys_platform == 'linux'
 -pgi; sys_platform == 'linux'
