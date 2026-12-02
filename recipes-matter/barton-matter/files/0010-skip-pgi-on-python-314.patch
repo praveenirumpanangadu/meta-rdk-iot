@@ -1,0 +1,32 @@
+From: Yocto build compatibility
+Subject: [PATCH] Skip unsupported pgi on Python 3.14 and newer
+
+pgi 0.0.11.2 imports pkgutil.get_loader, which was removed in Python 3.14.
+It is a host-side BlueZ controller dependency and cannot be installed by
+Pigweed's Python environment on Wrynose's Python 3.14.
+
+Upstream-Status: Pending
+---
+ scripts/setup/constraints.txt     | 2 +-
+ scripts/setup/requirements.all.txt | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/setup/constraints.txt b/scripts/setup/constraints.txt
+--- a/scripts/setup/constraints.txt
++++ b/scripts/setup/constraints.txt
+@@ -152,2 +152,2 @@
+-pgi==0.0.11.2 ; sys_platform == "linux"
++pgi==0.0.11.2 ; sys_platform == "linux" and python_version < "3.14"
+     # via -r requirements.all.txt
+diff --git a/scripts/setup/requirements.all.txt b/scripts/setup/requirements.all.txt
+--- a/scripts/setup/requirements.all.txt
++++ b/scripts/setup/requirements.all.txt
+@@ -14,7 +14,7 @@
+ 
+ # device controller wheel package
+ wheel; sys_platform == 'linux'
+-pgi; sys_platform == 'linux'
++pgi; sys_platform == 'linux' and python_version < '3.14'
+ pyobjc-core; sys_platform == 'darwin'
+ pyobjc-framework-cocoa; sys_platform == 'darwin'
+ pyobjc-framework-corebluetooth; sys_platform == 'darwin'

@@ -15,6 +15,7 @@ DEPENDS:append = " \
 
 SRC_URI = "git://git@github.com/rdkcentral/BartonCommon.git;protocol=ssh;name=barton;nobranch=1;destsuffix=${BPN}-${PV}"
 SRC_URI += "file://0001-use-mbedtls_md5.patch"
+SRC_URI += "file://0002-cjson-void-mutation-api.patch"
 SRCREV = "5cbc66ae7640dcf64a5f8a70f1000042e743099a"
 PR = "r0"
 

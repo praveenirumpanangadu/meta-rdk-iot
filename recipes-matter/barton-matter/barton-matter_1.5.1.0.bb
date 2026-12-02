@@ -17,12 +17,12 @@ SRCREV = "abcc720b48c5e59c0edcfe65c516f76ca9448aa3"
 SRC_URI = "git://github.com/project-chip/connectedhomeip.git;protocol=https;branch=v1.5-branch;destsuffix=${BPN}-${PV};depth=1 \
           file://0001-pigweed-skip-upgrade-symlink-pip.patch \
           file://0002-skip-bluezoo-python-version.patch \
-          file://0003-pigweed-fix-gn-venv-creation-for-yocto.patch \
           file://0004-pigweed-enable-system-site-packages.patch;patchdir=third_party/pigweed/repo \
           file://0005-add-watchdog-to-build-requirements.patch \
           file://0006-pigweed-use-legacy-pip-resolver.patch;patchdir=third_party/pigweed/repo \
           file://0007-bootstrap-handle-tput-errors-gracefully.patch \
           file://0008-fix-bash-completion-compatibility.patch \
+          file://0010-skip-pgi-on-python-314.patch \
           "
 
 # Upgrade setuptools in the Pigweed venv to >= 68.0.0 (needed for PEP 660 editable_wheel).
@@ -123,12 +123,14 @@ addtask do_init_submodules after do_unpack before do_patch
 
 # Source a bash-only script (bootstrap.sh / activate.sh) in a bash subprocess
 # and import all new/changed environment variables back into the current shell.
-# Usage: _matter_source_bash_env <script>
+# Usage: _matter_source_bash_env <script> [args...]
 _matter_source_bash_env() {
-    eval "$(bash -s -- "$1" <<'BASH'
+    eval "$(bash -s -- "$@" <<'BASH'
 set -e
+script=$1
+shift
 _env_before="$(env | sort)"
-. "$1" >&2
+. "$script" "$@" >&2
 comm -13 <(printf "%s\n" "$_env_before") <(env | sort) | while IFS="=" read -r _k _v; do
     [ -n "$_k" ] || continue
     _v_escaped=$(printf "%s" "$_v" | sed "s/'/'\\''/g")
@@ -183,7 +185,16 @@ do_configure:prepend() {
     # bootstrap.sh uses bash-specific syntax so run it under bash explicitly.
     cd ${S}
     chmod +x ./scripts/bootstrap.sh
-    _matter_source_bash_env ./scripts/bootstrap.sh
+    # Pip may compile Python wheels here, so use host compilers rather than the target toolchain.
+    CC="${BUILD_CC}" CXX="${BUILD_CXX}" AR="${BUILD_AR}" LD="${BUILD_LD}" \
+        CFLAGS="${BUILD_CFLAGS}" CPPFLAGS="${BUILD_CPPFLAGS}" \
+        CXXFLAGS="${BUILD_CXXFLAGS}" LDFLAGS="${BUILD_LDFLAGS}" \
+        _matter_source_bash_env ./scripts/bootstrap.sh -p none
+        _matter_source_bash_env ./scripts/activate.sh
+        export _PW_ACTUAL_ENVIRONMENT_ROOT="${PW_ENVIRONMENT_ROOT:-${S}/.environment}"
+        python3 -m pip install -q \
+            -r "${S}/scripts/setup/requirements.build.txt" \
+            -c "${S}/scripts/setup/constraints.txt"
 
     # Generate project config
     rm -rf ${MATTER_PROJECT_CONFIG_DIR}
@@ -205,6 +216,7 @@ do_compile:prepend() {
     export YOCTO_BUILD=1
     export TMP="${WORKDIR}/zap-tmp"
     _matter_source_bash_env ./scripts/activate.sh
+    export _PW_ACTUAL_ENVIRONMENT_ROOT="${PW_ENVIRONMENT_ROOT:-${S}/.environment}"
 }
 
 do_install() {
