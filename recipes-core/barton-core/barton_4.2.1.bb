@@ -16,12 +16,16 @@ DEPENDS:append = " \
 RPROVIDES:${PN} += "barton"
 
 SRC_URI = "git://git@github.com/rdkcentral/BartonCore.git;protocol=ssh;name=barton;nobranch=1;destsuffix=${BPN}-${PV}"
+FILESEXTRAPATHS:prepend := "${THISDIR}/barton:"
+SRC_URI += "file://0001-keep-matter-build-paths-out-of-package.patch"
 SRCREV = "0cdc7ebe2f5f5ae547e6192433404fe68676ed70"
 PR = "r0"
 
 S = "${UNPACKDIR}/${BPN}-${PV}"
 
 inherit cmake pkgconfig python3native
+
+DEBUG_PREFIX_MAP:append = " -ffile-prefix-map=${WORKDIR}/sources/barton/matter-implementations/=${TARGET_DBGSRC_DIR}/matter-implementations/"
 
 # These options provide a convenient facade in front of bitbake dependency management. A client
 # can choose to just overwrite EXTRA_OECMAKE options directly if they wish but must be mindful of

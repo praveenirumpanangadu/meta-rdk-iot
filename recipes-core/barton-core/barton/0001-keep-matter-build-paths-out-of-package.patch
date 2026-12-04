@@ -1,0 +1,44 @@
+From: Build compatibility
+Subject: [PATCH] cmake: avoid exporting Matter build paths
+
+Matter implementation and header-path options are consumed by Barton during
+its build. They are not useful to downstream consumers and exporting them as
+compile definitions leaks the work directory into BartonCoreConfigTargets.cmake.
+
+Upstream-Status: Pending
+
+---
+ config/cmake/options.cmake | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/config/cmake/options.cmake b/config/cmake/options.cmake
+--- a/config/cmake/options.cmake
++++ b/config/cmake/options.cmake
+@@ -72 +72,2 @@
+     set(singleValueArgs NAME DEFINITION DESCRIPTION)
++    set(optionValueArgs NO_COMPILE_DEFINITION)
+@@ -85,2 +86,6 @@
+-        message(STATUS "${BCORE_OPTION_NAME}=${${BCORE_OPTION_NAME}} --> ${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
+-        target_compile_definitions(bCoreConfig INTERFACE "${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
++        if (BCORE_OPTION_NO_COMPILE_DEFINITION)
++            message(STATUS "${BCORE_OPTION_NAME}=${${BCORE_OPTION_NAME}} (CMake-only option)")
++        else()
++            message(STATUS "${BCORE_OPTION_NAME}=${${BCORE_OPTION_NAME}} --> ${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
++            target_compile_definitions(bCoreConfig INTERFACE "${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
++        endif()
+@@ -219,2 +224,3 @@
+                   DESCRIPTION "List of paths to source files that implement Matter provider interfaces."
++                  NO_COMPILE_DEFINITION
+                   VALUE "${MATTER_PROVIDER_DEFAULT_DIR}/BartonTestDACProvider.cpp"
+@@ -226,2 +232,3 @@
+                   DESCRIPTION "List of paths to source files that implement Matter delegate interfaces."
++                  NO_COMPILE_DEFINITION
+                   VALUE "${MATTER_DELEGATE_DEFAULT_DIR}/CertifierOperationalCredentialsIssuer.cpp")
+@@ -231 +238,2 @@
+-                  DESCRIPTION "List of paths to directories containing matter provider header files.")
++                  DESCRIPTION "List of paths to directories containing matter provider header files."
++                  NO_COMPILE_DEFINITION)
+@@ -234 +242,2 @@
+-                  DESCRIPTION "List of paths to directories containing matter delegate header files")
++                  DESCRIPTION "List of paths to directories containing matter delegate header files"
++                  NO_COMPILE_DEFINITION)
