@@ -14,10 +14,18 @@ Upstream-Status: Pending
 diff --git a/config/cmake/options.cmake b/config/cmake/options.cmake
 --- a/config/cmake/options.cmake
 +++ b/config/cmake/options.cmake
-@@ -72 +72,2 @@
+@@ -69,6 +69,7 @@
+     # set, the value does not change.
+ 
      set(singleValueArgs NAME DEFINITION DESCRIPTION)
 +    set(optionValueArgs NO_COMPILE_DEFINITION)
-@@ -85,2 +86,6 @@
+     set(multiValueArgs VALUE)
+     cmake_parse_arguments(BCORE_OPTION "${optionValueArgs}" "${singleValueArgs}" "${multiValueArgs}" ${ARGN})
+ 
+@@ -82,8 +83,12 @@
+         # property does not improperly malform the definition. Single strings (non-lists) will be
+         # unaffected by this call.
+         string(JOIN "\;" JOINED_OPTION ${${BCORE_OPTION_NAME}})
 -        message(STATUS "${BCORE_OPTION_NAME}=${${BCORE_OPTION_NAME}} --> ${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
 -        target_compile_definitions(bCoreConfig INTERFACE "${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
 +        if (BCORE_OPTION_NO_COMPILE_DEFINITION)
@@ -26,19 +34,35 @@ diff --git a/config/cmake/options.cmake b/config/cmake/options.cmake
 +            message(STATUS "${BCORE_OPTION_NAME}=${${BCORE_OPTION_NAME}} --> ${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
 +            target_compile_definitions(bCoreConfig INTERFACE "${BCORE_OPTION_DEFINITION}=\"${JOINED_OPTION}\"")
 +        endif()
-@@ -219,2 +224,3 @@
+     else()
+         message(STATUS "${BCORE_OPTION_NAME} unset --> ${BCORE_OPTION_DEFINITION} not defined")
+     endif()
+@@ -217,6 +222,7 @@
+ bcore_string_option(NAME BCORE_MATTER_PROVIDER_IMPLEMENTATIONS
+                   DEFINITION BARTON_CONFIG_MATTER_PROVIDER_IMPLEMENTATIONS
                    DESCRIPTION "List of paths to source files that implement Matter provider interfaces."
 +                  NO_COMPILE_DEFINITION
                    VALUE "${MATTER_PROVIDER_DEFAULT_DIR}/BartonTestDACProvider.cpp"
-@@ -226,2 +232,3 @@
+                         "${MATTER_PROVIDER_DELEGATE_PARENT_DIR}/providers/BartonCommissionableDataProvider.cpp"
+                         "${MATTER_PROVIDER_DEFAULT_DIR}/DefaultCommissionableDataProvider.cpp")
+@@ -224,15 +230,18 @@
+ bcore_string_option(NAME BCORE_MATTER_DELEGATE_IMPLEMENTATIONS
+                   DEFINITION BARTON_CONFIG_MATTER_DELEGATE_IMPLEMENTATIONS
                    DESCRIPTION "List of paths to source files that implement Matter delegate interfaces."
 +                  NO_COMPILE_DEFINITION
                    VALUE "${MATTER_DELEGATE_DEFAULT_DIR}/CertifierOperationalCredentialsIssuer.cpp")
-@@ -231 +238,2 @@
+ 
+ bcore_string_option(NAME BCORE_MATTER_PROVIDER_HEADER_PATHS
+                   DEFINITION BARTON_CONFIG_MATTER_PROVIDER_HEADER_PATHS
 -                  DESCRIPTION "List of paths to directories containing matter provider header files.")
 +                  DESCRIPTION "List of paths to directories containing matter provider header files."
 +                  NO_COMPILE_DEFINITION)
-@@ -234 +242,2 @@
+ 
+ bcore_string_option(NAME BCORE_MATTER_DELEGATE_HEADER_PATHS
+                   DEFINITION BARTON_CONFIG_MATTER_DELEGATE_HEADER_PATHS
 -                  DESCRIPTION "List of paths to directories containing matter delegate header files")
 +                  DESCRIPTION "List of paths to directories containing matter delegate header files"
 +                  NO_COMPILE_DEFINITION)
+ 
+ bcore_string_option(NAME BCORE_MATTER_BLE_CONTROLLER_DEVICE_NAME
+                     DEFINITION BARTON_CONFIG_MATTER_BLE_CONTROLLER_DEVICE_NAME
